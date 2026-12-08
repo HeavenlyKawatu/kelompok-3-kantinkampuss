@@ -1,0 +1,77 @@
+import os
+import secrets
+import tempfile
+import time
+
+import jwt
+import pytest
+from fastapi.testclient import TestClient
+
+# Semua nilai rahasia untuk test dibuat acak saat test berjalan, jadi tidak ada secret
+# di repo. Env harus diisi sebelum app diimpor (db.py membaca DATABASE_URL saat import).
+os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/order-test.db"
+os.environ["JWT_SECRET"] = secrets.token_hex(32)
+os.environ["SEED_ADMIN_PASSWORD"] = secrets.token_urlsafe(12)
+os.environ["SEED_STUDENT_PASSWORD"] = secrets.token_urlsafe(12)
+os.environ["RABBITMQ_URL"] = ""
+
+
+@pytest.fixture
+def client():
+    from app.main import create_app
+
+    # raise_server_exceptions=False: error 500 dikembalikan sebagai respons, bukan dilempar.
+    with TestClient(create_app(), raise_server_exceptions=False) as c:
+        yield c
+
+
+@pytest.fixture
+def make_token():
+    """Buat JWT langsung (tanpa login) agar test peran cepat dan bisa dirusak sesuka hati."""
+    from app.security import ALGORITHM, ISSUER
+
+    def _make(role="mahasiswa", *, ttl=3600, secret=None, issuer=ISSUER, drop=()):
+        now = int(time.time())
+        claims = {
+            "sub": "2",
+            "username": "heavenly",
+            "role": role,
+            "iat": now,
+            "exp": now + ttl,
+            "iss": issuer,
+        }
+        for key in drop:
+            del claims[key]
+        return jwt.encode(
+            claims, secret or os.environ["JWT_SECRET"], algorithm=ALGORITHM
+        )
+
+    return _make
+
+
+@pytest.fixture
+def check_problem():
+    """Periksa respons error berformat RFC 9457 dan kembalikan body-nya."""
+
+    def _check(response, status, code):
+        assert response.status_code == status, response.text
+        assert response.headers["content-type"] == "application/problem+json"
+        body = response.json()
+        for field in (
+            "type",
+            "title",
+            "status",
+            "detail",
+            "instance",
+            "code",
+            "correlation_id",
+        ):
+            assert body.get(field) not in (None, ""), f"field {field} kosong"
+        assert body["status"] == status
+        assert body["code"] == code
+        kebab = code.lower().replace("_", "-")
+        assert body["type"] == f"https://kantinkampus.example/problems/{kebab}"
+        assert response.headers["x-correlation-id"] == body["correlation_id"]
+        return body
+
+    return _check
