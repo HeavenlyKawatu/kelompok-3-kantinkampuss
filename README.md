@@ -8,7 +8,7 @@ Sistem pemesanan makanan untuk **Kantin Kampus UNSRAT** berbasis tiga microservi
 |---|---|---|
 | Riskha | (isi) | Koordinator, arsitek, dokumentasi dan QA; `menu-service` |
 | Heavenly | 240211060018 | Backend dan integrasi: `order-service`, event |
-| Chyntia | (isi) | Keamanan: login, format error RFC 9457, `notification-service` |
+| Chyntia | 240211060027 | Keamanan: login, format error RFC 9457, `notification-service` |
 | Stacy | (isi) | DevOps dan observabilitas |
 
 ## Arsitektur
