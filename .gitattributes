@@ -1,0 +1,6 @@
+# Akhiran baris LF di semua OS (penting untuk skrip .sh di container)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.mp4 binary
