@@ -1,0 +1,125 @@
+# KantinKampus: tiga service, RabbitMQ, dan Jaeger.
+# Dari kondisi bersih:
+#   cp .env.example .env
+#   docker compose up -d --build --wait
+name: kantinkampus
+
+# Dipakai bersama oleh ketiga service. Image slim tidak punya curl, jadi dipakai urllib
+# bawaan Python. Hasilnya exit code 1 bila koneksi gagal atau status HTTP bukan 2xx.
+x-app-healthcheck: &app-healthcheck
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+  interval: 10s
+  timeout: 5s
+  retries: 5
+  start_period: 15s
+
+services:
+  rabbitmq:
+    image: rabbitmq:3.13.7-management # VERIFIKASI: cek tag di Docker Hub
+    # Nama host dibuat tetap supaya data di volume terbaca lagi setelah container dibuat ulang.
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_DEFAULT_USER:?salin .env.example ke .env}"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_DEFAULT_PASS:?salin .env.example ke .env}"
+    ports:
+      - "15672:15672" # UI manajemen RabbitMQ
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_port_connectivity"]
+      interval: 5s
+      timeout: 10s
+      retries: 15
+      start_period: 30s
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0 # VERIFIKASI: cek tag di Docker Hub
+    restart: unless-stopped
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686" # UI Jaeger. Port OTLP 4318 hanya dipakai di dalam jaringan Compose.
+    # Tanpa healthcheck: image-nya minimal (belum tentu ada curl/wget) dan tidak ada
+    # service yang menunggunya.
+
+  # Tanpa JWT_SECRET: kontrak tidak punya endpoint terproteksi di menu-service
+  # (hak akses minimal). Tambahkan bila kontraknya berubah.
+  menu-service:
+    build: ./services/menu-service
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: menu-service
+      OTEL_SERVICE_NAME: menu-service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+      DATABASE_URL: sqlite:////data/menu.db
+    ports:
+      - "8001:8000"
+    volumes:
+      - menu-data:/data
+    healthcheck: *app-healthcheck
+
+  order-service:
+    build: ./services/order-service
+    restart: unless-stopped
+    # Hanya menunggu RabbitMQ. Sengaja TIDAK menunggu menu-service: order-service
+    # harus tetap bisa hidup dan menjawab saat menu-service mati.
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      SERVICE_NAME: order-service
+      OTEL_SERVICE_NAME: order-service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+      DATABASE_URL: sqlite:////data/order.db
+      MENU_SERVICE_URL: http://menu-service:8000
+      RABBITMQ_URL: "amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: "${RABBITMQ_DEFAULT_USER:?salin .env.example ke .env}"
+      RABBITMQ_PASS: "${RABBITMQ_DEFAULT_PASS:?salin .env.example ke .env}"
+      JWT_SECRET: "${JWT_SECRET:?salin .env.example ke .env}"
+      JWT_ISSUER: "${JWT_ISSUER:-kantinkampus}"
+      JWT_EXPIRE_MINUTES: "${JWT_EXPIRE_MINUTES:-60}"
+      SEED_ADMIN_PASSWORD: "${SEED_ADMIN_PASSWORD:?salin .env.example ke .env}"
+      SEED_STUDENT_PASSWORD: "${SEED_STUDENT_PASSWORD:?salin .env.example ke .env}"
+    ports:
+      - "8002:8000"
+    volumes:
+      - order-data:/data
+    healthcheck: *app-healthcheck
+
+  notification-service:
+    build: ./services/notification-service
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      SERVICE_NAME: notification-service
+      OTEL_SERVICE_NAME: notification-service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+      DATABASE_URL: sqlite:////data/notification.db
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_DEFAULT_USER:?salin .env.example ke .env}"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_DEFAULT_PASS:?salin .env.example ke .env}"
+      JWT_SECRET: "${JWT_SECRET:?salin .env.example ke .env}"
+      JWT_ISSUER: "${JWT_ISSUER:-kantinkampus}"
+    ports:
+      - "8003:8000"
+    volumes:
+      - notification-data:/data
+    healthcheck: *app-healthcheck
+
+volumes:
+  menu-data:
+  order-data:
+  notification-data:
+  rabbitmq-data:
