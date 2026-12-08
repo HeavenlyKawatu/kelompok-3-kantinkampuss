@@ -1,0 +1,186 @@
+asyncapi: 3.0.0
+info:
+  title: Kantin Kampus UNSRAT Events
+  version: 0.1.0
+  description: |
+    Event antar-service Kantin Kampus UNSRAT. order-service mengirim `order.created` ke exchange
+    topic `kantin.events`; notification-service menerimanya dari antrean
+    `notification-service.order-created`, yang di-bind ke exchange dengan routing key
+    `order.created`.
+
+    Catatan pengiriman:
+    - Pesan persistent, exchange dan antrean durable, consumer memakai manual ack.
+    - Event diterbitkan setelah pesanan tersimpan. Bila broker gagal, pesanan tetap 201 dan
+      kegagalan dicatat di log (event itu hilang, belum ada outbox).
+    - Antrean dideklarasikan notification-service saat start. Pesan yang terbit sebelum
+      antrean pernah ada tidak disimpan broker.
+    - Pesan bisa terkirim lebih dari sekali, jadi consumer mengabaikan event_id yang sudah
+      pernah disimpan.
+defaultContentType: application/json
+
+servers:
+  rabbitmq:
+    host: rabbitmq:5672
+    protocol: amqp
+    description: RabbitMQ di jaringan Docker Compose. Kredensial dari berkas .env.
+    security:
+      - $ref: '#/components/securitySchemes/rabbitmqUser'
+
+channels:
+  orderCreated:
+    address: order.created
+    description: Sisi kirim, yaitu routing key di exchange kantin.events.
+    messages:
+      orderCreated:
+        $ref: '#/components/messages/OrderCreated'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: kantin.events
+          type: topic
+          durable: true
+          autoDelete: false
+        bindingVersion: 0.3.0
+
+  orderCreatedQueue:
+    address: notification-service.order-created
+    description: Sisi terima, yaitu antrean milik notification-service.
+    messages:
+      orderCreated:
+        $ref: '#/components/messages/OrderCreated'
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: notification-service.order-created
+          durable: true
+          exclusive: false
+          autoDelete: false
+        bindingVersion: 0.3.0
+
+operations:
+  publishOrderCreated:
+    action: send
+    channel:
+      $ref: '#/channels/orderCreated'
+    summary: order-service menerbitkan event setelah pesanan tersimpan.
+    messages:
+      - $ref: '#/channels/orderCreated/messages/orderCreated'
+    bindings:
+      amqp:
+        deliveryMode: 2
+        bindingVersion: 0.3.0
+
+  consumeOrderCreated:
+    action: receive
+    channel:
+      $ref: '#/channels/orderCreatedQueue'
+    summary: notification-service menyimpan dan mencatat notifikasi.
+    messages:
+      - $ref: '#/channels/orderCreatedQueue/messages/orderCreated'
+    bindings:
+      amqp:
+        ack: true
+        bindingVersion: 0.3.0
+
+components:
+  securitySchemes:
+    rabbitmqUser:
+      type: userPassword
+      description: RABBITMQ_DEFAULT_USER dan RABBITMQ_DEFAULT_PASS.
+
+  messages:
+    OrderCreated:
+      name: order.created
+      title: Pesanan dibuat
+      contentType: application/json
+      headers:
+        type: object
+        required: [correlation_id]
+        properties:
+          correlation_id:
+            type: string
+            format: uuid
+          traceparent:
+            type: string
+            description: Konteks trace W3C, diisi OpenTelemetry.
+      correlationId:
+        location: '$message.header#/correlation_id'
+      payload:
+        $ref: '#/components/schemas/OrderCreatedPayload'
+      examples:
+        - name: pesananContoh
+          headers:
+            correlation_id: 7f1c2a9e-4b3d-4e8a-9c2f-1a5b6d7e8f90
+            traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+          payload:
+            event_id: 0b9f6c1e-2d4a-4f7b-8e3c-5a1d9b7c2e40
+            event_type: order.created
+            event_version: '1.0'
+            occurred_at: '2026-12-04T05:00:00Z'
+            correlation_id: 7f1c2a9e-4b3d-4e8a-9c2f-1a5b6d7e8f90
+            data:
+              order_id: 1
+              user_id: 2
+              username: heavenly
+              total_amount: 30000
+              items:
+                - {menu_id: 1, name: Ayam Goreng, quantity: 2, unit_price: 15000}
+
+  schemas:
+    OrderCreatedPayload:
+      type: object
+      required: [event_id, event_type, event_version, occurred_at, correlation_id, data]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+          description: Unik per event, dipakai consumer untuk mengabaikan duplikat.
+        event_type:
+          type: string
+          const: order.created
+        event_version:
+          type: string
+          const: '1.0'
+        occurred_at:
+          type: string
+          format: date-time
+          description: Waktu UTC (ISO 8601).
+        correlation_id:
+          type: string
+          format: uuid
+        data:
+          type: object
+          required: [order_id, user_id, username, total_amount, items]
+          properties:
+            order_id:
+              type: integer
+              minimum: 1
+            user_id:
+              type: integer
+              minimum: 1
+            username:
+              type: string
+            total_amount:
+              type: integer
+              minimum: 0
+            items:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                required: [menu_id, name, quantity, unit_price]
+                properties:
+                  menu_id:
+                    type: integer
+                    minimum: 1
+                  name:
+                    type: string
+                  quantity:
+                    type: integer
+                    minimum: 1
+                    maximum: 20
+                  unit_price:
+                    type: integer
+                    minimum: 0
