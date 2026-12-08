@@ -1,0 +1,6 @@
+NAME                                  IMAGE                               COMMAND                  SERVICE                CREATED              STATUS                        PORTS
+kantinkampus-jaeger-1                 jaegertracing/all-in-one:1.62.0     "/go/bin/all-in-one-…"   jaeger                 About a minute ago   Up About a minute             0.0.0.0:16686->16686/tcp, [::]:16686->16686/tcp
+kantinkampus-menu-service-1           kantinkampus-menu-service           "uvicorn app.main:ap…"   menu-service           About a minute ago   Up 19 seconds (healthy)       0.0.0.0:8001->8000/tcp, [::]:8001->8000/tcp
+kantinkampus-notification-service-1   kantinkampus-notification-service   "uvicorn app.main:ap…"   notification-service   About a minute ago   Up 59 seconds (healthy)       0.0.0.0:8003->8000/tcp, [::]:8003->8000/tcp
+kantinkampus-order-service-1          kantinkampus-order-service          "uvicorn app.main:ap…"   order-service          About a minute ago   Up 59 seconds (healthy)       0.0.0.0:8002->8000/tcp, [::]:8002->8000/tcp
+kantinkampus-rabbitmq-1               rabbitmq:3.13.7-management          "docker-entrypoint.s…"   rabbitmq               About a minute ago   Up About a minute (healthy)   0.0.0.0:15672->15672/tcp, [::]:15672->15672/tcp

@@ -1,0 +1,3 @@
+trace_id : 1b2918a3f09f1dea93654d482ecd3617
+url      : http://localhost:16686/trace/1b2918a3f09f1dea93654d482ecd3617
+service  : menu-service notification-service order-service 
