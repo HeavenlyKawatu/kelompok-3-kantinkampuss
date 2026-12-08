@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 CONNECT_TIMEOUT = 1.0  # maksimal 1 detik untuk membuka koneksi TCP
 TOTAL_TIMEOUT = 5.0  # maksimal 5 detik total per satu kali percobaan GET
-MAX_ATTEMPTS = 5  # maksimal 5 percobaan (1 awal + 4 ulang)
+MAX_ATTEMPTS = 3  # maksimal 5 percobaan (1 awal + 4 ulang)
 BACKOFF_BASE = 0.2  # jeda dasar 0.2 detik lalu 0.4 detik sebelum ditambah jitter
 RETRYABLE_STATUS = {502, 503, 504}
 

@@ -20,11 +20,11 @@ SNAPSHOT_TTL_SECONDS = 600
 
 
 class OrderStatus(StrEnum):
-    PENDING = "DIPENDING MAS"
-    PREPARING = "SO DIPROSES"
-    READY = "SO SIAP BRO"
-    COMPLETED = "SO SELESAI"
-    CANCELLED = "DAPA SE BATAL ANJAY"
+    PENDING = "PENDING"
+    PREPARING = "PREPARING"
+    READY = "READY"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
 
 
 # Aturan perpindahan status pesanan yang diperbolehkan.
