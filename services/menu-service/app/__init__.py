@@ -1,0 +1,1 @@
+"""menu-service (Service A)."""
