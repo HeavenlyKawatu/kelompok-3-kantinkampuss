@@ -1,0 +1,57 @@
+
+== Langkah 1: Pemeriksaan awal: ketiga service sehat ==
+   [LULUS] menu-service /health -> HTTP 200
+   [LULUS] order-service /health -> HTTP 200
+   [LULUS] notification-service /health -> HTTP 200
+
+== Langkah 2: Login sebagai admin dan mahasiswa ==
+   [LULUS] login admin (admin) -> HTTP 200
+   [LULUS] login mahasiswa (heavenly) -> HTTP 200
+   token admin: eyJhbGciOiJI...  token mahasiswa: eyJhbGciOiJI...
+
+== Langkah 3: Mahasiswa membuat pesanan (menu-service hidup, snapshot menu terisi) ==
+   [LULUS] POST /v1/orders -> HTTP 201
+   jawaban: {"id":1,"user_id":2,"username":"heavenly","status":"PENDING","total_amount":30000,"note":"demo","menu_validation":"live","items":[{"menu_id":1,"name":"Ayam Goreng","quantity":2,"unit_price":15000}],"created_at":"2026-12-07T14:19:35.307930Z","updated_at":"2026-12-07T14:19:35.307935Z"}
+   [LULUS] header Location memuat id pesanan (1)
+
+== Langkah 4: Notifikasi tercatat di notification-service (event order.created) ==
+   [LULUS] notifikasi untuk pesanan 1 tercatat
+   jawaban: [{"id":1,"event_id":"467172e9-1cf9-423e-bb9d-5ec8957eb8c5","order_id":1,"user_id":2,"username":"heavenly","message":"Pesanan #1 atas nama heavenly di Kantin Kampus UNSRAT diterima: 2x Ayam Goreng. Total Rp30.000.","correlation_id":"3b053ec9-7218-450f-8c9c-ebd786e6d245","created_at":"2026-12-07T14:19
+
+== Langkah 5: Tanpa token: pesanan harus ditolak (401, format Problem Details) ==
+   [LULUS] POST /v1/orders tanpa token -> HTTP 401
+   [LULUS] Content-Type application/problem+json (RFC 9457)
+   jawaban: {"type":"https://kantinkampus.example/problems/auth-token-missing","title":"Token autentikasi tidak ada","status":401,"detail":"Sertakan header Authorization: Bearer <token>.","instance":"/v1/orders","code":"AUTH_TOKEN_MISSING","correlation_id":"2980ae5f-70e6-4442-97d0-613d16c2d6a9"}
+
+== Langkah 6: Peran salah: mahasiswa mengubah status pesanan harus ditolak (403) ==
+   [LULUS] PATCH status oleh mahasiswa -> HTTP 403
+   jawaban: {"type":"https://kantinkampus.example/problems/auth-forbidden-role","title":"Peran tidak diizinkan","status":403,"detail":"Peran Anda tidak diizinkan mengakses endpoint ini.","instance":"/v1/orders/1/status","code":"AUTH_FORBIDDEN_ROLE","correlation_id":"59bdb683-6109-4712-a009-c4d5d10fd37f"}
+   [LULUS] PATCH status oleh admin (pembanding) -> HTTP 200
+
+== Langkah 7: Matikan menu-service (simulasi kegagalan) ==
+ Container kantinkampus-menu-service-1 Stopping 
+ Container kantinkampus-menu-service-1 Stopped 
+   [LULUS] menu-service tidak menjawab (mati)
+
+== Langkah 8: Order-service tetap menjawab saat menu-service mati ==
+   [LULUS] POST /v1/orders saat menu-service mati -> HTTP 201
+   jawaban: {"id":2,"user_id":2,"username":"heavenly","status":"PENDING","total_amount":30000,"note":"demo","menu_validation":"cache","items":[{"menu_id":1,"name":"Ayam Goreng","quantity":2,"unit_price":15000}],"created_at":"2026-12-07T14:19:45.421445Z","updated_at":"2026-12-07T14:19:45.421504Z"}
+   [LULUS] menu divalidasi dari snapshot (menu_validation="cache")
+   [LULUS] GET /v1/orders tetap normal -> HTTP 200
+   pesanan tambahan -> HTTP 201
+   pesanan tambahan -> HTTP 201
+   [LULUS] order-service /health tetap 200 walau menu-service mati -> HTTP 200
+   [LULUS] circuit breaker OPEN terlihat di /health
+
+== Langkah 9: Nyalakan kembali menu-service; sistem harus pulih sendiri (order-service TIDAK di-restart) ==
+ Container kantinkampus-menu-service-1 Starting 
+ Container kantinkampus-menu-service-1 Started 
+   belum pulih (HTTP 201, jawaban: {"id":5,"user_id":2,"username":"heavenly","status":"PENDING","total_amount":3000); coba lagi dalam 3 detik...
+   belum pulih (HTTP 201, jawaban: {"id":6,"user_id":2,"username":"heavenly","status":"PENDING","total_amount":3000); coba lagi dalam 3 detik...
+   belum pulih (HTTP 201, jawaban: {"id":7,"user_id":2,"username":"heavenly","status":"PENDING","total_amount":3000); coba lagi dalam 3 detik...
+   belum pulih (HTTP 201, jawaban: {"id":8,"user_id":2,"username":"heavenly","status":"PENDING","total_amount":3000); coba lagi dalam 3 detik...
+   [LULUS] pulih otomatis dalam 14 detik; pesanan divalidasi langsung ke menu-service (catat untuk docs/evaluasi.md)
+   health order-service: {"status":"ok","service":"order-service","menu_breaker":"CLOSED"}
+
+== Ringkasan ==
+   19 pemeriksaan lulus, 0 gagal
