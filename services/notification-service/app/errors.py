@@ -22,8 +22,6 @@ log = logging.getLogger("kantinkampus.errors")
 PROBLEM_BASE_URL = "https://kantinkampus.example/problems/"
 MEDIA_TYPE = "application/problem+json"
 
-# Sumber tunggal semua kode error: kode -> (status, title, detail bawaan).
-# Setiap kode di sini wajib tercantum di docs/errors.md (dicek oleh test).
 PROBLEMS: dict[str, tuple[int, str, str]] = {
     "AUTH_TOKEN_MISSING": (
         401,
