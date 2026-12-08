@@ -6,10 +6,10 @@ Sistem pemesanan makanan untuk **Kantin Kampus UNSRAT** berbasis tiga microservi
 
 | Nama | NIM | Peran |
 |---|---|---|
-| (isi) | (isi) | Koordinator, arsitek, dokumentasi dan QA; `menu-service` |
-| (isi) | (isi) | Backend dan integrasi: `order-service`, event |
-| (isi) | (isi) | Keamanan: login, format error RFC 9457, `notification-service` |
-| (isi) | (isi) | DevOps dan observabilitas |
+| Riskha | (isi) | Koordinator, arsitek, dokumentasi dan QA; `menu-service` |
+| Heavenly | 240211060018 | Backend dan integrasi: `order-service`, event |
+| Chyntia | (isi) | Keamanan: login, format error RFC 9457, `notification-service` |
+| Stacy | (isi) | DevOps dan observabilitas |
 
 ## Arsitektur
 
